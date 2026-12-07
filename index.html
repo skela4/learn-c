@@ -29,7 +29,7 @@ button.right{background:#1f4a2a;border-color:var(--ok)}button.wrong{background:#
 <div class="card"><pre id="code"></pre></div>
 <div class="card"><div class="sub" style="margin:0 0 6px">Memory (RAM)</div><div class="mem" id="mem"></div>
 <div class="sub" style="margin:8px 0 4px">Terminal output</div><div class="term" id="term" style="color:#555">(nothing printed yet)</div></div>
-<div class="card" id="qcard"><div class="q" id="q"></div><div class="opts" id="opts"></div><div class="why" id="why"></div><button id="next">Next line ▶</button></div>
+<div class="card" id="qcard"><div class="q" id="q"></div><div class="opts" id="opts"></div><div style="margin-top:10px"><button id="mic">🎤 Answer by voice</button> <span class="sub" id="heard"></span></div><div class="why" id="why"></div><button id="next">Next line ▶</button></div>
 </main>
 <script>
 const CODE=["int main(void)","{","\tint a = 3;","\tint b = a + 2;","\ta = a * b;","\tb = b - 1;","\tprintf(\"%d %d\\n\", a, b);","\treturn (0);","}"];
@@ -52,7 +52,7 @@ function drawCode(){ $("code").innerHTML=CODE.map((t,k)=>{const s=STEPS[i];let c
 function drawMem(m,flash){ $("mem").innerHTML=["a","b"].map(n=>{const has=m&&n in m;return `<div class="box ${has?"":"ghost"}"><div class="v ${flash===n?"flash":""}">${has?m[n]:"?"}</div><div class="n">int ${n}</div></div>`}).join("")}
 function show(){
  const s=STEPS[i];drawCode();drawMem(i?STEPS[i-1].m:{});
- $("q").textContent=s.q;$("why").className="why";$("next").style.display="none";
+ $("q").textContent=s.q;if($("heard"))$("heard").textContent="";$("why").className="why";$("next").style.display="none";
  $("opts").innerHTML="";s.o.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>pick(b,o);$("opts").appendChild(b)});
 }
 function pick(btn,o){
@@ -71,5 +71,27 @@ function end(){
  <p><b>Your mission (in the 42 box):</b> type this program, then change the line <code>a = a * b;</code> into <code>a = a + b;</code>. <i>Before</i> running it, write down what it will print. Then run <code>cc l01.c && ./a.out</code> and send me your guess + the result.</p>`;
  STEPS.forEach(()=>{});i=STEPS.length;drawCode();
 }
+// ---- voice answers (Web Speech API, French + English) ----
+const W={zero:0,"zéro":0,un:1,une:1,one:1,deux:2,two:2,trois:3,three:3,quatre:4,four:4,cinq:5,five:5,quinze:15,fifteen:15,
+ erreur:"error",error:"error",rien:"nothing",nothing:"nothing",vide:"nothing",moins:"-",minus:"-",plus:"+",fois:"*",times:"*"};
+function norm(t){return t.toLowerCase().replace(/[.,!?]/g," ").replace(/-/g," - ").split(/\s+/).filter(Boolean).map(w=>W[w]!==undefined?String(W[w]):w)}
+function matchOpt(heard,opts){
+ const h=norm(heard),isK=x=>/^-?\d+$/.test(x)||x==="error"||x==="nothing";
+ for(const o of opts){if(h.join(" ")===norm(o).join(" "))return o}
+ const hj=h.filter(x=>isK(x)||x==="-").join(" ").replace("- ","-");
+ const hits=opts.filter(o=>{const k=norm(o.replace(/[:=+*]/g," ")).filter(isK);return k.length&&hj===k.join(" ")});
+ hits.sort((a,b)=>norm(a).length-norm(b).length);return hits[0]||null}
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+$("mic").onclick=()=>{
+ if(!SR){$("heard").textContent="Voice not available in this browser — try Safari.";return}
+ const r=new SR();r.lang="fr-FR";r.interimResults=false;r.maxAlternatives=3;
+ $("heard").textContent="listening…";$("mic").disabled=true;
+ r.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);const s=STEPS[i];let got=null;
+  for(const a of alts){got=matchOpt(a,s.o);if(got)break}
+  $("heard").textContent="heard: “"+alts[0]+"”";
+  if(got)pick([...$("opts").children].find(b=>b.textContent===got),got);else $("heard").textContent+=" — not one of the choices, try again"};
+ r.onerror=e=>{$("heard").textContent="mic error: "+e.error};
+ r.onend=()=>{$("mic").disabled=false};r.start()};
+window._matchOpt=matchOpt;
 show();
 </script></body></html>
