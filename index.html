@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>C from zero · Lesson 1: a variable is a box</title>
 <style>
 :root{--bg:#0f1115;--card:#181b22;--ink:#e8e8e8;--dim:#8a90a0;--acc:#6cf;--ok:#5d5;--bad:#f66;--yel:#fd4}
 *{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
-main{max-width:520px;margin:auto;padding:10px 12px 20px}
+main{max-width:520px;margin:auto;padding:10px 12px calc(110px + env(safe-area-inset-bottom))}
 header{display:flex;justify-content:space-between;align-items:baseline}
 h1{font-size:18px;margin:4px 0}.score{color:var(--acc);font-weight:700}
 .sub{color:var(--dim);font-size:13px}.sub a{color:var(--acc)}
@@ -13,7 +13,7 @@ h1{font-size:18px;margin:4px 0}.score{color:var(--acc);font-weight:700}
 pre{margin:0;font:15px/1.55 ui-monospace,Menlo,monospace}
 .ln{display:block;padding:0 6px;border-radius:6px;opacity:.35;transition:.3s}
 .ln.run{opacity:1}.ln.cur{opacity:1;background:#2a3550;outline:1px solid var(--yel)}
-#stage{position:relative;height:190px}
+#stage{position:relative;height:150px}
 .box{position:absolute;top:22px;width:104px;text-align:center;transition:opacity .4s,transform .4s}
 .box.hidden{opacity:0;transform:scale(.6)}
 .box .v{height:72px;border:3px solid var(--acc);border-radius:12px;display:flex;align-items:center;justify-content:center;font:32px ui-monospace,monospace;transition:border-color .3s,background .3s,opacity .3s}
@@ -44,6 +44,9 @@ button.right{background:#1f4a2a;border-color:var(--ok)}button.wrong{background:#
 .auto{height:4px;background:#2a2f3a;border-radius:2px;margin-top:10px;overflow:hidden;display:none}
 .auto.on{display:block}.auto div{height:100%;width:0;background:var(--acc)}
 #pause{margin-top:8px;font-size:14px;padding:8px 12px}
+#cover{position:fixed;inset:0;background:#0f1115e6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;z-index:20;padding:20px;text-align:center}
+#cover.gone{display:none}
+#bigStart{font-size:22px;padding:18px 40px;border-radius:16px;background:var(--acc);color:#000;border:none;font-weight:800}
 label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;margin-top:8px}
 </style></head><body><main>
 <header><h1>Lesson 1 · A variable is a box</h1><span class="score" id="score">0/0</span></header>
@@ -67,6 +70,10 @@ label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;ma
  <label><input type="checkbox" id="autoMic" checked> listen for my answer automatically</label>
 </div>
 </main>
+<div id="cover"><div style="font-size:20px;font-weight:700">Lesson 1 · A variable is a box</div>
+ <div class="sub" style="font-size:15px">🔊 Turn the sound on.<br>I explain, you answer by voice or tap.<br>It moves on by itself.</div>
+ <button id="bigStart">▶ Start</button>
+ <label style="justify-content:center"><input type="checkbox" id="autoMic2" checked> listen for my answer automatically</label></div>
 <script>
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const CODE=["int main(void)","{","    int a = 3;","    int b = a + 2;","    a = a * b;","    b = b - 1;","    printf(\"%d %d\\n\", a, b);","    return (0);","}"];
@@ -135,10 +142,13 @@ async function next(){
  await say(s.ask);
  s.o.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>answer(o);$("opts").appendChild(b)});
  const m=document.createElement("button");m.id="mic";m.textContent="🎤 Say it";m.onclick=listen;$("opts").appendChild(m);
- busy=false;waiting(true);listen.n=0;
+ busy=false;waiting(true);frame();listen.n=0;
  if($("autoMic").checked)listen();
 }
 let paused=false,autoT=null;
+// keep the answers above the in-app browser toolbar (~100px)
+function frame(){const bottom=$("wait").getBoundingClientRect().top+scrollY+40;
+ window.scrollTo({top:Math.max(0,bottom-(innerHeight-100))})}
 function waiting(on,mic){$("wait").classList.toggle("on",on);$("wait").classList.toggle("mic",!!mic);$("waitTxt").textContent=mic?"listening":"your turn — tap or speak"}
 function done(){busy=false;$("pause").style.display="inline-block";
  if(paused){$("go").textContent="▶ Continue";$("go").style.display="block";return}
@@ -155,6 +165,7 @@ async function answer(o){
  await say(ok?"ok":"no",ok?"✅ ":"❌ ");
  await Promise.all([say(s.rev,ok?"✅ ":"❌ You said "+o+". Answer: "),s.anim()]);done()}
 $("go").onclick=()=>{next()};
+$("bigStart").onclick=()=>{$("autoMic").checked=$("autoMic2").checked;$("cover").classList.add("gone");window.scrollTo(0,0);next()};
 // voice answers
 const W={zero:0,"zéro":0,un:1,une:1,one:1,deux:2,two:2,trois:3,three:3,quatre:4,four:4,cinq:5,five:5,quinze:15,fifteen:15,
  erreur:"error",error:"error",rien:"nothing",nothing:"nothing",moins:"-",minus:"-",plus:"+",fois:"*",times:"*"};
