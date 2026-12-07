@@ -32,6 +32,18 @@ button.right{background:#1f4a2a;border-color:var(--ok)}button.wrong{background:#
 #mic{background:#2b2240;border-color:#86f}
 #go{background:var(--acc);color:#000;border:none;font-weight:700;width:100%;margin-top:8px}
 .heard{color:var(--dim);font-size:13px;margin-top:6px;min-height:16px}
+.wait{display:none;align-items:center;gap:10px;margin-top:10px;color:var(--yel);font-size:15px}
+.wait.on{display:flex}
+.bars{display:flex;gap:4px;align-items:center;height:28px}
+.bars i{width:5px;height:8px;border-radius:3px;background:var(--yel);animation:eq 1s infinite ease-in-out}
+.bars i:nth-child(2){animation-delay:.15s}.bars i:nth-child(3){animation-delay:.3s}.bars i:nth-child(4){animation-delay:.45s}.bars i:nth-child(5){animation-delay:.6s}
+@keyframes eq{0%,100%{height:6px;opacity:.5}50%{height:26px;opacity:1}}
+.wait.mic .bars i{background:#b8f}.wait.mic{color:#b8f}
+.dots::after{content:"";animation:dots 1.2s steps(4) infinite}
+@keyframes dots{0%{content:""}25%{content:"."}50%{content:".."}75%{content:"..."}}
+.auto{height:4px;background:#2a2f3a;border-radius:2px;margin-top:10px;overflow:hidden;display:none}
+.auto.on{display:block}.auto div{height:100%;width:0;background:var(--acc)}
+#pause{margin-top:8px;font-size:14px;padding:8px 12px}
 label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;margin-top:8px}
 </style></head><body><main>
 <header><h1>Lesson 1 · A variable is a box</h1><span class="score" id="score">0/0</span></header>
@@ -47,8 +59,11 @@ label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;ma
 <div class="card">
  <div id="say">Tap Start. Turn the sound on 🔊</div>
  <div class="opts" id="opts"></div>
+ <div class="wait" id="wait"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><span class="dots" id="waitTxt">your turn</span></div>
  <div class="heard" id="heard"></div>
+ <div class="auto" id="auto"><div id="autoBar"></div></div>
  <button id="go">▶ Start</button>
+ <button id="pause" style="display:none">⏸ Pause</button>
  <label><input type="checkbox" id="autoMic" checked> listen for my answer automatically</label>
 </div>
 </main>
@@ -111,21 +126,30 @@ function play(k){return new Promise(r=>{let t,done=false;const fin=()=>{if(!done
  const p=audio.play();if(p)p.catch(fin)})}
 function say(k,pre=""){$("say").innerHTML=pre+TXT[k];return play(k)}
 async function next(){
- if(busy)return;busy=true;$("go").style.display="none";$("opts").innerHTML="";$("heard").textContent="";
+ if(busy)return;clearTimeout(autoT);autoT=null;$("auto").classList.remove("on");busy=true;$("go").style.display="none";$("opts").innerHTML="";$("heard").textContent="";
  i++;
- if(i>=STEPS.length){drawCode(9);await say("end");busy=false;return}
+ if(i>=STEPS.length){drawCode(9);$("pause").style.display="none";await say("end");busy=false;return}
  const s=STEPS[i];drawCode(s.line);
  if(!s.ask){await Promise.all([say(s.say),s.anim()]);return done()}
  s.pre&&s.pre();
  await say(s.ask);
  s.o.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>answer(o);$("opts").appendChild(b)});
  const m=document.createElement("button");m.id="mic";m.textContent="🎤 Say it";m.onclick=listen;$("opts").appendChild(m);
- busy=false;
+ busy=false;waiting(true);listen.n=0;
  if($("autoMic").checked)listen();
 }
-function done(){busy=false;$("go").textContent=i<STEPS.length-1?"Next line ▶":"Finish ▶";$("go").style.display="block"}
+let paused=false,autoT=null;
+function waiting(on,mic){$("wait").classList.toggle("on",on);$("wait").classList.toggle("mic",!!mic);$("waitTxt").textContent=mic?"listening":"your turn — tap or speak"}
+function done(){busy=false;$("pause").style.display="inline-block";
+ if(paused){$("go").textContent="▶ Continue";$("go").style.display="block";return}
+ const bar=$("autoBar");$("auto").classList.add("on");bar.style.transition="none";bar.style.width="0";
+ requestAnimationFrame(()=>requestAnimationFrame(()=>{bar.style.transition="width 2.5s linear";bar.style.width="100%"}));
+ autoT=setTimeout(()=>{$("auto").classList.remove("on");next()},2500)}
+$("pause").onclick=()=>{paused=!paused;$("pause").textContent=paused?"▶ Resume":"⏸ Pause";
+ if(paused&&autoT){clearTimeout(autoT);autoT=null;$("auto").classList.remove("on");$("go").textContent="▶ Continue";$("go").style.display="block"}
+ else if(!paused&&$("go").style.display==="block"&&i>=0){next()}};
 async function answer(o){
- const s=STEPS[i];if(busy||!s||!s.ask)return;busy=true;stopMic();tried++;
+ const s=STEPS[i];if(busy||!s||!s.ask)return;busy=true;stopMic();waiting(false);tried++;
  const ok=o===s.a;if(ok)good++;$("score").textContent=good+"/"+tried;
  [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===s.a)b.className="right";else if(b.textContent===o)b.className="wrong"});
  await say(ok?"ok":"no",ok?"✅ ":"❌ ");
@@ -146,11 +170,12 @@ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
 function stopMic(){try{rec&&rec.abort()}catch(e){}rec=null}
 function listen(){
  if(!SR){$("heard").textContent="Voice not available here (try Safari) — tap a button.";return}
- stopMic();const s=STEPS[i];rec=new SR();rec.lang="fr-FR";rec.maxAlternatives=3;
- $("heard").textContent="🎤 listening… say your answer";
- rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);let got=null;for(const a of alts){got=matchOpt(a,s.o);if(got)break}
+ stopMic();const s=STEPS[i],me=rec=new SR();rec.lang="fr-FR";rec.maxAlternatives=3;
+ $("heard").textContent="";waiting(true,true);let heardSth=false;
+ rec.onresult=e=>{heardSth=true;const alts=[...e.results[0]].map(a=>a.transcript);let got=null;for(const a of alts){got=matchOpt(a,s.o);if(got)break}
   $("heard").textContent="heard: “"+alts[0]+"”"+(got?"":" — not a choice, tap 🎤 to retry");if(got)answer(got)};
- rec.onerror=e=>{$("heard").textContent=e.error==="not-allowed"?"Mic blocked — tap a button, or allow the mic.":"didn't catch that — tap 🎤 Say it"};
+ rec.onerror=e=>{if(e.error==="not-allowed")listen.n=99;$("heard").textContent=e.error==="not-allowed"?"Mic blocked — tap a button, or allow the mic.":"didn't catch that — tap 🎤 Say it"};
+ rec.onend=()=>{if(rec!==me||busy)return;waiting(true,false);if(!heardSth&&(listen.n=(listen.n||0)+1)<=4)setTimeout(()=>{if(rec===me&&!busy)listen()},300)};
  try{rec.start()}catch(e){$("heard").textContent="tap 🎤 Say it"}}
 drawCode(-1);
 </script></body></html>
