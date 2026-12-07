@@ -1,0 +1,9 @@
+{"00": "Lesson one. A variable is a box.",
+ "01": "int a equals 3. The computer makes a box in memory, names it a, and puts 3 inside.",
+ "02": "int b equals a plus 2. Guess what goes into b.",
+ "03": "Five. The computer reads box a, adds 2, and stores only the result. b does not remember the formula.",
+ "04": "Now, a equals a times b. Is this an error? Guess what a becomes.",
+ "05": "Fifteen. In C, equals means: compute the right side, then put it in the left box. The old 3 is thrown away.",
+ "06": "b equals b minus 1. Guess.",
+ "07": "Four. Read 5, subtract 1, write 4 back.",
+ "08": "So the program prints fifteen, then four. Your mission: change a times b to a plus b, and predict the output before you run it."}
