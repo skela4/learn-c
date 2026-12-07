@@ -49,7 +49,8 @@ button.right{background:#1f4a2a;border-color:var(--ok)}button.wrong{background:#
 #bigStart{font-size:22px;padding:18px 40px;border-radius:16px;background:var(--acc);color:#000;border:none;font-weight:800}
 label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;margin-top:8px}
 </style></head><body><main>
-<header><h1>Lesson 1 · A variable is a box</h1><span class="score" id="score">0/0</span></header>
+<header><h1>Lesson 1 · A variable is a box</h1><span><button id="logBtn" style="padding:4px 8px;font-size:13px">📋 Log</button> <span class="score" id="score">0/0</span></span></header>
+<textarea id="logBox" readonly style="display:none;width:100%;height:160px;background:#000;color:#9f9;font:11px ui-monospace,monospace;border-radius:8px"></textarea>
 <div class="sub">Watch, then <b>guess before the reveal</b>. 🎬 <a href="lesson01.mp4">1-min video version</a></div>
 
 <div class="card"><pre id="code"></pre></div>
@@ -76,6 +77,11 @@ label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;ma
  <label style="justify-content:center"><input type="checkbox" id="autoMic2" checked> listen for my answer automatically</label></div>
 <script>
 const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+// ---- test log (kept across reloads, copied with the 📋 Log button) ----
+const T0=Date.now(),LOG=[];
+function log(...a){const line=((Date.now()-T0)/1000).toFixed(1)+"s "+a.join(" ");LOG.push(line);try{localStorage.setItem("learnc_log",LOG.join("\n"))}catch(e){}}
+window.addEventListener("error",e=>log("JS-ERROR",e.message));
+
 const CODE=["int main(void)","{","    int a = 3;","    int b = a + 2;","    a = a * b;","    b = b - 1;","    printf(\"%d %d\\n\", a, b);","    return (0);","}"];
 const TXT={
  s0:"<b>int a = 3</b> → the computer makes a box named <b>a</b> and puts <b>3</b> inside.",
@@ -128,13 +134,13 @@ async function drop(n,val,fromTop){
 const audio=new Audio();
 // watchdog: never hang if audio is blocked/silent (falls back to reading time)
 function play(k){return new Promise(r=>{let t,done=false;const fin=()=>{if(!done){done=true;clearTimeout(t);r()}};
- audio.src="audio/"+k+".mp3";audio.onended=fin;audio.onerror=fin;t=setTimeout(fin,4000);
+ log("audio",k);audio.src="audio/"+k+".mp3";audio.onended=fin;audio.onerror=()=>{log("audio-error",k);fin()};t=setTimeout(()=>{log("audio-timeout(no sound?)",k);fin()},4000);
  audio.onplaying=()=>{clearTimeout(t);t=setTimeout(fin,((audio.duration||10)+1.5)*1000)};
- const p=audio.play();if(p)p.catch(fin)})}
+ const p=audio.play();if(p)p.catch(e=>{log("audio-play-rejected",k,e.name);fin()})})}
 function say(k,pre=""){$("say").innerHTML=pre+TXT[k];return play(k)}
 async function next(){
  if(busy)return;clearTimeout(autoT);autoT=null;$("auto").classList.remove("on");busy=true;$("go").style.display="none";$("opts").innerHTML="";$("heard").textContent="";
- i++;
+ i++;log("step",i);
  if(i>=STEPS.length){drawCode(9);$("pause").style.display="none";await say("end");busy=false;return}
  const s=STEPS[i];drawCode(s.line);
  if(!s.ask){await Promise.all([say(s.say),s.anim()]);return done()}
@@ -159,13 +165,18 @@ $("pause").onclick=()=>{paused=!paused;$("pause").textContent=paused?"▶ Resume
  if(paused&&autoT){clearTimeout(autoT);autoT=null;$("auto").classList.remove("on");$("go").textContent="▶ Continue";$("go").style.display="block"}
  else if(!paused&&$("go").style.display==="block"&&i>=0){next()}};
 async function answer(o){
- const s=STEPS[i];if(busy||!s||!s.ask)return;busy=true;stopMic();waiting(false);tried++;
+ const s=STEPS[i];if(busy||!s||!s.ask)return;log("answer",JSON.stringify(o),o===s.a?"RIGHT":"WRONG");busy=true;stopMic();waiting(false);tried++;
  const ok=o===s.a;if(ok)good++;$("score").textContent=good+"/"+tried;
  [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===s.a)b.className="right";else if(b.textContent===o)b.className="wrong"});
  await say(ok?"ok":"no",ok?"✅ ":"❌ ");
  await Promise.all([say(s.rev,ok?"✅ ":"❌ You said "+o+". Answer: "),s.anim()]);done()}
-$("go").onclick=()=>{next()};
-$("bigStart").onclick=()=>{$("autoMic").checked=$("autoMic2").checked;$("cover").classList.add("gone");window.scrollTo(0,0);next()};
+$("go").onclick=()=>{log("tap go");next()};
+$("logBtn").onclick=async()=>{const prev=(localStorage.getItem("learnc_log_prev")||"");
+ const txt="learn-c log | "+navigator.userAgent+" | SR="+!!SR+"\n"+(prev?"--- previous run ---\n"+prev+"\n--- this run ---\n":"")+LOG.join("\n");
+ const b=$("logBox");b.value=txt;b.style.display="block";b.select();
+ try{await navigator.clipboard.writeText(txt);$("logBtn").textContent="✅ copied"}catch(e){$("logBtn").textContent="select & copy ↓"}};
+(()=>{const old=localStorage.getItem("learnc_log");if(old)localStorage.setItem("learnc_log_prev",old.split("\n").slice(-120).join("\n"))})();
+$("bigStart").onclick=()=>{log("START autoMic="+$("autoMic2").checked+" SR="+!!SR+" w="+innerWidth+"x"+innerHeight);$("autoMic").checked=$("autoMic2").checked;$("cover").classList.add("gone");window.scrollTo(0,0);next()};
 // voice answers
 const W={zero:0,"zéro":0,un:1,une:1,one:1,deux:2,two:2,trois:3,three:3,quatre:4,four:4,cinq:5,five:5,quinze:15,fifteen:15,
  erreur:"error",error:"error",rien:"nothing",nothing:"nothing",moins:"-",minus:"-",plus:"+",fois:"*",times:"*"};
@@ -180,13 +191,14 @@ window._matchOpt=matchOpt;
 const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
 function stopMic(){try{rec&&rec.abort()}catch(e){}rec=null}
 function listen(){
- if(!SR){$("heard").textContent="Voice not available here (try Safari) — tap a button.";return}
+ log("mic-start try#"+(listen.n||0));if(!SR){log("no SpeechRecognition here");$("heard").textContent="Voice not available here (try Safari) — tap a button.";return}
  stopMic();const s=STEPS[i],me=rec=new SR();rec.lang="fr-FR";rec.maxAlternatives=3;
  $("heard").textContent="";waiting(true,true);let heardSth=false;
- rec.onresult=e=>{heardSth=true;const alts=[...e.results[0]].map(a=>a.transcript);let got=null;for(const a of alts){got=matchOpt(a,s.o);if(got)break}
+ rec.onresult=e=>{heardSth=true;const alts=[...e.results[0]].map(a=>a.transcript);let got=null;for(const a of alts){got=matchOpt(a,s.o);if(got)break}log("heard",JSON.stringify(alts),"-> match",JSON.stringify(got));
   $("heard").textContent="heard: “"+alts[0]+"”"+(got?"":" — not a choice, tap 🎤 to retry");if(got)answer(got)};
- rec.onerror=e=>{if(e.error==="not-allowed")listen.n=99;$("heard").textContent=e.error==="not-allowed"?"Mic blocked — tap a button, or allow the mic.":"didn't catch that — tap 🎤 Say it"};
- rec.onend=()=>{if(rec!==me||busy)return;waiting(true,false);if(!heardSth&&(listen.n=(listen.n||0)+1)<=4)setTimeout(()=>{if(rec===me&&!busy)listen()},300)};
- try{rec.start()}catch(e){$("heard").textContent="tap 🎤 Say it"}}
+ rec.onerror=e=>{log("mic-error",e.error);if(e.error==="not-allowed")listen.n=99;$("heard").textContent=e.error==="not-allowed"?"Mic blocked — tap a button, or allow the mic.":"didn't catch that — tap 🎤 Say it"};
+ rec.onend=()=>{log("mic-end heard="+heardSth+" busy="+busy);if(rec!==me||busy)return;waiting(true,false);if(!heardSth&&(listen.n=(listen.n||0)+1)<=4)setTimeout(()=>{if(rec===me&&!busy)listen()},300)};
+ rec.onstart=()=>log("mic-listening");rec.onspeechstart=()=>log("speech-detected");
+ try{rec.start()}catch(e){log("mic-start-failed",e.message);$("heard").textContent="tap 🎤 Say it"}}
 drawCode(-1);
 </script></body></html>
