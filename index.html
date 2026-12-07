@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>C from zero · Lesson 1: a variable is a box</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--ink:#e8e8e8;--dim:#8a90a0;--acc:#6cf;--ok:#5d5;--bad:#f66;--yel:#fd4}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:520px;margin:auto;padding:10px 12px 20px}
+header{display:flex;justify-content:space-between;align-items:baseline}
+h1{font-size:18px;margin:4px 0}.score{color:var(--acc);font-weight:700}
+.sub{color:var(--dim);font-size:13px}.sub a{color:var(--acc)}
+.card{background:var(--card);border-radius:12px;padding:10px;margin:8px 0}
+pre{margin:0;font:15px/1.55 ui-monospace,Menlo,monospace}
+.ln{display:block;padding:0 6px;border-radius:6px;opacity:.35;transition:.3s}
+.ln.run{opacity:1}.ln.cur{opacity:1;background:#2a3550;outline:1px solid var(--yel)}
+#stage{position:relative;height:190px}
+.box{position:absolute;top:22px;width:104px;text-align:center;transition:opacity .4s,transform .4s}
+.box.hidden{opacity:0;transform:scale(.6)}
+.box .v{height:72px;border:3px solid var(--acc);border-radius:12px;display:flex;align-items:center;justify-content:center;font:32px ui-monospace,monospace;transition:border-color .3s,background .3s,opacity .3s}
+.box .v.q{border-color:var(--yel);animation:pulse 1s infinite}
+.box .v.got{border-color:var(--ok);background:#1d3a24}
+.box .n{color:var(--dim);font:14px ui-monospace,monospace;margin-top:4px}
+@keyframes pulse{50%{box-shadow:0 0 0 6px #fd43}}
+#calc{position:absolute;left:50%;bottom:6px;transform:translateX(-50%);font:22px ui-monospace,monospace;color:var(--yel);opacity:0;transition:opacity .3s;white-space:nowrap;min-width:20px;min-height:28px}
+.tok{position:absolute;font:30px ui-monospace,monospace;color:var(--yel);transition:left .7s ease,top .7s ease;pointer-events:none;z-index:5}
+.ram{position:absolute;top:0;left:0;color:var(--dim);font-size:12px}
+.term{background:#000;color:#555;font:16px ui-monospace,monospace;padding:8px;border-radius:8px}
+#say{min-height:44px;font-size:16px}
+.opts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+button{font:inherit;padding:11px 16px;border-radius:10px;border:1px solid #333;background:#232733;color:var(--ink)}
+button.right{background:#1f4a2a;border-color:var(--ok)}button.wrong{background:#4a1f1f;border-color:var(--bad)}
+#mic{background:#2b2240;border-color:#86f}
+#go{background:var(--acc);color:#000;border:none;font-weight:700;width:100%;margin-top:8px}
+.heard{color:var(--dim);font-size:13px;margin-top:6px;min-height:16px}
+label{font-size:13px;color:var(--dim);display:flex;gap:6px;align-items:center;margin-top:8px}
+</style></head><body><main>
+<header><h1>Lesson 1 · A variable is a box</h1><span class="score" id="score">0/0</span></header>
+<div class="sub">Watch, then <b>guess before the reveal</b>. 🎬 <a href="lesson01.mp4">1-min video version</a></div>
+
+<div class="card"><pre id="code"></pre></div>
+<div class="card"><div id="stage"><div class="ram">memory (RAM)</div>
+ <div class="box hidden" id="bx-a" style="left:calc(25% - 52px)"><div class="v"></div><div class="n">int a</div></div>
+ <div class="box hidden" id="bx-b" style="left:calc(75% - 52px)"><div class="v"></div><div class="n">int b</div></div>
+ <div id="calc"></div></div>
+ <div class="sub" style="margin:6px 0 3px">screen output</div><div class="term" id="term">(nothing printed yet)</div></div>
+
+<div class="card">
+ <div id="say">Tap Start. Turn the sound on 🔊</div>
+ <div class="opts" id="opts"></div>
+ <div class="heard" id="heard"></div>
+ <button id="go">▶ Start</button>
+ <label><input type="checkbox" id="autoMic" checked> listen for my answer automatically</label>
+</div>
+</main>
+<script>
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const CODE=["int main(void)","{","    int a = 3;","    int b = a + 2;","    a = a * b;","    b = b - 1;","    printf(\"%d %d\\n\", a, b);","    return (0);","}"];
+const TXT={
+ s0:"<b>int a = 3</b> → the computer makes a box named <b>a</b> and puts <b>3</b> inside.",
+ q1:"<b>int b = a + 2</b> — what goes into box b?",
+ r1:"<b>5</b>. It reads a (3), adds 2, and stores only the <b>result</b>. b doesn't remember the formula.",
+ q2:"<b>a = a * b</b> — what does a become? (or is it an error?)",
+ r2:"<b>15</b>. <code>=</code> means: compute the right side first, <b>then</b> put it in the left box. The old 3 is thrown away.",
+ q3:"<b>b = b - 1</b> — what's in b now?",
+ r3:"<b>4</b>. Read 5, subtract 1, write 4 back into b.",
+ q4:"The last line prints a, then b. What appears on the screen?",
+ r4:"<b>15 4</b>. Each <code>%d</code> is replaced by a number: first a, then b.",
+ ok:"Correct!",no:"Not quite.",
+ end:"🎯 Done! <b>Mission (42 box):</b> change <code>a = a * b;</code> into <code>a = a + b;</code>, write your guess, then run <code>cc l01.c && ./a.out</code> and send me guess + result."};
+function box(n){return n==="calc"?$("calc"):document.querySelector(`#bx-${n} .v`)}
+const STEPS=[
+ {line:2,say:"s0",anim:async()=>{show("a");await sleep(400);await drop("a","3",true)}},
+ {line:3,ask:"q1",rev:"r1",o:["a + 2","5","2"],a:"5",pre:()=>{show("b");mark("b")},
+  anim:async()=>{await calc(["a"],"3 + 2 = 5");await drop("b","5")}},
+ {line:4,ask:"q2",rev:"r2",o:["3","15","error"],a:"15",pre:()=>mark("a"),
+  anim:async()=>{await calc(["a","b"],"3 × 5 = 15");await drop("a","15")}},
+ {line:5,ask:"q3",rev:"r3",o:["5","4","-1"],a:"4",pre:()=>mark("b"),
+  anim:async()=>{await calc(["b"],"5 - 1 = 4");await drop("b","4")}},
+ {line:6,ask:"q4",rev:"r4",o:["a b","3 5","15 4"],a:"15 4",
+  anim:async()=>{await fly("a",$("term"));await fly("b",$("term"),40);$("term").style.color="#9f9";$("term").textContent="15 4"}}
+];
+let i=-1,good=0,tried=0,busy=false;
+function drawCode(cur){$("code").innerHTML=CODE.map((t,k)=>`<span class="ln ${k===cur?"cur":(k<cur||k<2||k>7)?"run":""}">${t.replace(/</g,"&lt;")}</span>`).join("")}
+function show(n){$("bx-"+n).classList.remove("hidden")}
+function mark(n){const b=box(n);b.dataset.old=b.textContent;b.textContent="?";b.classList.add("q")}
+function unmark(n){const b=box(n);if(b.textContent==="?")b.textContent=b.dataset.old||"";b.classList.remove("q")}
+function center(el){const r=el.getBoundingClientRect();return[r.left+r.width/2+scrollX,r.top+r.height/2+scrollY]}
+async function fly(from,to,dx=0,txt){
+ const src=box(from);txt=txt||src.textContent;
+ const t=document.createElement("div");t.className="tok";t.textContent=txt;document.body.appendChild(t);
+ const [x,y]=center(src);t.style.left=(x-t.offsetWidth/2)+"px";t.style.top=(y-20)+"px";await sleep(40);
+ const [X,Y]=center(to);t.style.left=(X-t.offsetWidth/2+dx)+"px";t.style.top=(Y-20)+"px";await sleep(760);t.remove()}
+async function calc(reads,result){
+ const c=$("calc");c.textContent="";c.style.opacity=1;
+ for(const n of reads){unmark(n);box(n).style.background="#3a3420";await fly(n,c);box(n).style.background=""}
+ c.textContent=result;await sleep(800)}
+async function drop(n,val,fromTop){
+ const b=box(n);
+ if(b.textContent&&b.textContent!=="?"){b.style.opacity=.15;await sleep(350)}
+ b.textContent="";b.style.opacity=1;b.classList.remove("q");
+ if(fromTop){const t=document.createElement("div");t.className="tok";t.textContent=val;document.body.appendChild(t);
+  const [X,Y]=center(b);t.style.left=(X-t.offsetWidth/2)+"px";t.style.top=(Y-110)+"px";await sleep(40);t.style.top=(Y-20)+"px";await sleep(760);t.remove()}
+ else await fly("calc",b,0,val);
+ b.textContent=val;b.classList.add("got");$("calc").style.opacity=0;await sleep(600);b.classList.remove("got")}
+// audio (one element, unlocked by the Start tap on iPhone)
+const audio=new Audio();
+// watchdog: never hang if audio is blocked/silent (falls back to reading time)
+function play(k){return new Promise(r=>{let t,done=false;const fin=()=>{if(!done){done=true;clearTimeout(t);r()}};
+ audio.src="audio/"+k+".mp3";audio.onended=fin;audio.onerror=fin;t=setTimeout(fin,4000);
+ audio.onplaying=()=>{clearTimeout(t);t=setTimeout(fin,((audio.duration||10)+1.5)*1000)};
+ const p=audio.play();if(p)p.catch(fin)})}
+function say(k,pre=""){$("say").innerHTML=pre+TXT[k];return play(k)}
+async function next(){
+ if(busy)return;busy=true;$("go").style.display="none";$("opts").innerHTML="";$("heard").textContent="";
+ i++;
+ if(i>=STEPS.length){drawCode(9);await say("end");busy=false;return}
+ const s=STEPS[i];drawCode(s.line);
+ if(!s.ask){await Promise.all([say(s.say),s.anim()]);return done()}
+ s.pre&&s.pre();
+ await say(s.ask);
+ s.o.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>answer(o);$("opts").appendChild(b)});
+ const m=document.createElement("button");m.id="mic";m.textContent="🎤 Say it";m.onclick=listen;$("opts").appendChild(m);
+ busy=false;
+ if($("autoMic").checked)listen();
+}
+function done(){busy=false;$("go").textContent=i<STEPS.length-1?"Next line ▶":"Finish ▶";$("go").style.display="block"}
+async function answer(o){
+ const s=STEPS[i];if(busy||!s||!s.ask)return;busy=true;stopMic();tried++;
+ const ok=o===s.a;if(ok)good++;$("score").textContent=good+"/"+tried;
+ [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===s.a)b.className="right";else if(b.textContent===o)b.className="wrong"});
+ await say(ok?"ok":"no",ok?"✅ ":"❌ ");
+ await Promise.all([say(s.rev,ok?"✅ ":"❌ You said "+o+". Answer: "),s.anim()]);done()}
+$("go").onclick=()=>{next()};
+// voice answers
+const W={zero:0,"zéro":0,un:1,une:1,one:1,deux:2,two:2,trois:3,three:3,quatre:4,four:4,cinq:5,five:5,quinze:15,fifteen:15,
+ erreur:"error",error:"error",rien:"nothing",nothing:"nothing",moins:"-",minus:"-",plus:"+",fois:"*",times:"*"};
+function norm(t){return t.toLowerCase().replace(/[.,!?]/g," ").replace(/-/g," - ").split(/\s+/).filter(Boolean).map(w=>W[w]!==undefined?String(W[w]):w)}
+function matchOpt(heard,opts){
+ const h=norm(heard),isK=x=>/^-?\d+$/.test(x)||x==="error"||x==="nothing";
+ for(const o of opts){if(h.join(" ")===norm(o).join(" "))return o}
+ const hj=h.filter(x=>isK(x)||x==="-").join(" ").replace("- ","-");
+ const hits=opts.filter(o=>{const k=norm(o.replace(/[:=+*]/g," ")).filter(isK);return k.length&&hj===k.join(" ")});
+ hits.sort((a,b)=>norm(a).length-norm(b).length);return hits[0]||null}
+window._matchOpt=matchOpt;
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec=null;
+function stopMic(){try{rec&&rec.abort()}catch(e){}rec=null}
+function listen(){
+ if(!SR){$("heard").textContent="Voice not available here (try Safari) — tap a button.";return}
+ stopMic();const s=STEPS[i];rec=new SR();rec.lang="fr-FR";rec.maxAlternatives=3;
+ $("heard").textContent="🎤 listening… say your answer";
+ rec.onresult=e=>{const alts=[...e.results[0]].map(a=>a.transcript);let got=null;for(const a of alts){got=matchOpt(a,s.o);if(got)break}
+  $("heard").textContent="heard: “"+alts[0]+"”"+(got?"":" — not a choice, tap 🎤 to retry");if(got)answer(got)};
+ rec.onerror=e=>{$("heard").textContent=e.error==="not-allowed"?"Mic blocked — tap a button, or allow the mic.":"didn't catch that — tap 🎤 Say it"};
+ try{rec.start()}catch(e){$("heard").textContent="tap 🎤 Say it"}}
+drawCode(-1);
+</script></body></html>
